@@ -1,0 +1,7 @@
+build/
+dist/
+*.apk
+*.so
+assets/
+*.log
+fusion.registry*
