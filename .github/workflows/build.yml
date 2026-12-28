@@ -1,0 +1,54 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
+      - name: Build
+        run: ./build.sh
+      - name: Smoke test (no game files, expects a clean exit 1)
+        run: |
+          set +e
+          qemu-arm build/abloader missing.so
+          test $? -eq 1
+      - name: Package
+        run: |
+          mkdir dist
+          cp build/abloader README.md CHANGELOG.md dist/
+      - uses: actions/upload-artifact@v6
+        with:
+          name: abloader-miyoomini
+          path: dist/
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: abloader-miyoomini
+          path: dist
+      - name: Create pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          chmod +x abloader
+          zip -r ../abloader-${GITHUB_REF_NAME}.zip .
+          gh release create "$GITHUB_REF_NAME" "../abloader-${GITHUB_REF_NAME}.zip" \
+            --repo "$GITHUB_REPOSITORY" --prerelease --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md"
